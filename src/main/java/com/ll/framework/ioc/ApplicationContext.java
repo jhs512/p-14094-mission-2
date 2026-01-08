@@ -9,6 +9,7 @@ import org.reflections.Reflections;
 import org.reflections.scanners.Scanners;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -31,21 +32,14 @@ public class ApplicationContext {
         packageName = basePackage;
     }
 
-    @SneakyThrows
     public void init() {
         reflections = new Reflections(packageName);
-        Set<Class<?>> RepositoryClasses = reflections.getTypesAnnotatedWith(Repository.class);
-        for(Class<?> clazz : RepositoryClasses){
-            beans.put(
-                    Ut.str.lcfirst(clazz.getSimpleName()),
-                    createBeanInstance(clazz));
-        }
-
-        Set<Class<?>> ServiceClasses = reflections.getTypesAnnotatedWith(Service.class);
-        for(Class<?> clazz : ServiceClasses){
-            beans.put(
-                    Ut.str.lcfirst(clazz.getSimpleName()),
-                    createBeanInstance(clazz));
+        Set<Class<?>> allClasses = reflections.getTypesAnnotatedWith(Component.class);
+        for(Class<?> clazz : allClasses){
+            if (clazz.isInterface() || Modifier.isAbstract(clazz.getModifiers())) {
+                continue;
+            }
+            createBean(clazz);
         }
 
     }
@@ -56,15 +50,26 @@ public class ApplicationContext {
     }
 
     @SneakyThrows
-    public Object createBeanInstance(Class<?> clazz){
+    public Object createBean(Class<?> clazz){
+        String classKeyName = Ut.str.lcfirst(clazz.getSimpleName());
+        if(beans.containsKey(classKeyName)){
+            return beans.get(classKeyName);
+        }
+
         //FIX : final붙은 필드의 생성자만 가져오도록
         Constructor<?> constructor = clazz.getDeclaredConstructors()[0];
+
         Class<?>[] parameterTypes = constructor.getParameterTypes();
         Object[] arguments = new Object[parameterTypes.length];
         for (int i = 0; i < parameterTypes.length; i++){
-            Object bean = beans.get(Ut.str.lcfirst(parameterTypes[i].getSimpleName()));
+            Object bean = createBean(parameterTypes[i]);
             arguments[i] = bean;
         }
-        return constructor.newInstance(arguments);
+
+        Object bean = constructor.newInstance(arguments);
+        beans.put(classKeyName,bean);
+        return bean;
     }
+
+
 }
